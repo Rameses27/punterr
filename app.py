@@ -107,6 +107,30 @@ df["local"] = df.date.dt.tz_convert(TZ)
 allowed = set().union(*[set(SCOPES[s]) for s in scopes]) if scopes else set()
 fx = df[(~df.status.isin(DONE)) & (df.local.dt.date == day) & (df.comp.isin(allowed))].sort_values("date")
 
+
+def _fallback_board_from_fx(fx_df) -> list[dict]:
+    out = []
+    for r in fx_df.itertuples():
+        out.append({
+            "id": f"db-{r.Index}",
+            "comp": r.comp,
+            "league": ALL.get(r.comp, r.comp),
+            "date": r.date,
+            "status": getattr(r, "status", "TIMED") or "TIMED",
+            "minute": "",
+            "home": r.home,
+            "away": r.away,
+            "hg": getattr(r, "hg", None),
+            "ag": getattr(r, "ag", None),
+            "venue": "",
+            "venue_country": "",
+            "events": [],
+            "prices": {},
+            "link": "",
+        })
+    return out
+
+
 board_rows, board_notes = [], []
 if not use_demo and len(fx):
     b0, b1 = live.window(day)
@@ -124,8 +148,12 @@ for r in fx.itertuples():
     if not (model.knows(r.home) and model.knows(r.away)):
         skipped += 1
         continue
-    lh, la = model.lambdas(r.home, r.away)
-    P = M.score_matrix(lh, la)
+    try:
+        lh, la = model.lambdas(r.home, r.away, comp=r.comp)
+    except TypeError:
+        lh, la = model.lambdas(r.home, r.away)
+    rho = getattr(model, "rho", M.DEFAULT_RHO)
+    P = M.score_matrix(lh, la, rho=rho)
     markets = M.markets_for(P)
     factor, n = M.data_factor(model, r.home, r.away)
     agree_mult, agree_label = M.model_agreement(model, r.home, r.away, markets)
@@ -139,6 +167,8 @@ for r in fx.itertuples():
     espn_p = (board_by_key.get((r.comp, r.home, r.away)) or {}).get("prices", {})
     api_p = match_prices(events, (r.home, r.home_full), (r.away, r.away_full), r.date) if events else {}
     odds = {k: max(espn_p.get(k, 0), api_p.get(k, 0)) for k in set(espn_p) | set(api_p)}
+    if hasattr(M, "blend_market_odds") and odds:
+        markets = M.blend_market_odds(markets, odds, weight=0.20)
     preds.append(dict(
         key=f"{r.comp}|{r.home}|{r.away}", comp=r.comp, home=r.home, away=r.away,
         date_utc=r.date, time=r.local.strftime("%H:%M"), lh=lh, la=la, markets=markets,
@@ -205,6 +235,10 @@ def live_panel(compact: bool = False):
     b0, b1 = live.window(day)
     rows, notes = live.load_board(comps, b0, b1)
     rows = [r for r in rows if r["date"].tz_convert(TZ).date() == day]
+    using_fallback = False
+    if not rows and len(fx):
+        rows = _fallback_board_from_fx(fx)
+        using_fallback = True
     pins = set(ss.get("pins", []))
     rows.sort(key=lambda r: (f'{r["home"]} v {r["away"]}' not in pins, r["league"], r["date"]))
     live_rows = [r for r in rows if r["status"] == "IN_PLAY"]
@@ -219,6 +253,8 @@ def live_panel(compact: bool = False):
     c2.metric("Upcoming", sum(r["status"] == "TIMED" for r in rows))
     c3.metric("Finished", sum(r["status"] == "FINISHED" for r in rows))
     c4.metric("Updated", f"{now:%H:%M:%S}", help=f"Refreshes every {refresh_s}s while this tab is open")
+    if using_fallback:
+        st.caption("Showing stored fixture schedule (ESPN returned no live rows for this date).")
     for n_ in notes[:3]:
         st.caption(f"ESPN: {n_}")
     only_pins = st.toggle("Only followed matches", value=False) if pins else False
@@ -474,7 +510,7 @@ with track_tab:
             calib["Actually won"] *= 100
             st.dataframe(calib, hide_index=True, width="stretch", column_config={
                 "Model said": st.column_config.NumberColumn(format="%.0f%%"),
-                "Actually won": st.columnconfig.NumberColumn(format="%.0f%%")})
+                "Actually won": st.column_config.NumberColumn(format="%.0f%%")})
 
 # ---------------------------------------------------------------- SYSTEM
 with status_tab:
