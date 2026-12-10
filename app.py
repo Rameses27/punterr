@@ -152,7 +152,11 @@ for r in fx.itertuples():
         lh, la = model.lambdas(r.home, r.away, comp=r.comp)
     except TypeError:
         lh, la = model.lambdas(r.home, r.away)
-    rho = getattr(model, "rho", M.DEFAULT_RHO)
+    rho = getattr(model, "rho", -0.08)
+    try:
+        P = M.score_matrix(lh, la, rho=rho)
+    except TypeError:
+        P = M.score_matrix(lh, la)
     P = M.score_matrix(lh, la, rho=rho)
     markets = M.markets_for(P)
     factor, n = M.data_factor(model, r.home, r.away)
