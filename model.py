@@ -3,7 +3,10 @@
 Every goals-based market (1X2, over/under, BTTS, correct score, handicaps, clean
 sheets...) is read from one 0..10 scoreline probability matrix, so they stay consistent.
 """
+<<<<<<< HEAD
 import math
+=======
+>>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -259,6 +262,7 @@ def tier(conf):
     return "Safest" if conf >= 0.80 else "Solid" if conf >= 0.70 else "Lower confidence"
 
 
+<<<<<<< HEAD
 MIN_LEGS = {2: 2, 5: 3, 10: 4}
 MAX_LEGS = {2: 3, 5: 5, 10: 7}
 
@@ -395,6 +399,107 @@ def build_odds_tickets(
             "legs": list(legs),
         })
     return out
+=======
+def build_odds_tickets(
+    preds: list[dict],
+    targets: tuple[float, ...] = (2.0, 5.0, 10.0),
+) -> list[dict]:
+    """Build daily recommended accumulator tickets targeting ~2x, ~5x, and ~10x total odds.
+
+    Enforces at most one leg per match and maximizes joint confidence while staying
+    close to each target odds band.
+    """
+    if not preds:
+        return []
+
+    # Collect up to 2 high-probability candidate markets per match (between 55% and 92%)
+    per_match: list[list[dict]] = []
+    for idx, p in enumerate(preds):
+        cands = []
+        for g, label, prob in p["markets"]:
+            if g in NOT_PICKS or not (0.55 <= prob <= 0.92):
+                continue
+            book_odds = (p.get("odds") or {}).get(label)
+            odds_val = float(book_odds) if book_odds and book_odds > 1.01 else round(1.0 / prob, 2)
+            odds_src = "Bookie" if (book_odds and book_odds > 1.01) else "Fair"
+            conf = min(0.99, prob * p["factor"])
+            cands.append({
+                "match_idx": idx,
+                "comp": p["comp"],
+                "home": p["home"],
+                "away": p["away"],
+                "time": p["time"],
+                "label": label,
+                "pick_pretty": pretty(label, p["home"], p["away"]),
+                "prob": float(prob),
+                "conf": float(conf),
+                "odds": odds_val,
+                "odds_source": odds_src,
+            })
+        cands.sort(key=lambda x: -x["conf"])
+        if cands:
+            per_match.append(cands[:2])
+
+    if not per_match:
+        return []
+
+    # Flatten and rank top match-unique pools; beam search over matches
+    # Sort matches by their best leg confidence so safest matches are explored first
+    per_match.sort(key=lambda cs: -cs[0]["conf"])
+    pool = per_match[:18]
+
+    tickets = []
+    for target in targets:
+        lo, hi = target * 0.80, target * 1.35
+        max_legs = 3 if target <= 2.5 else (5 if target <= 6.0 else 7)
+
+        # Beam state: (total_odds, joint_conf, joint_prob, legs_tuple, used_match_idxs)
+        beam = [(1.0, 1.0, 1.0, (), frozenset())]
+        best_in_band = None
+        best_closest = None
+
+        for match_cands in pool:
+            new_beam = list(beam)
+            for tot_o, j_conf, j_prob, legs, used in beam:
+                if len(legs) >= max_legs:
+                    continue
+                for leg in match_cands:
+                    if leg["match_idx"] in used:
+                        continue
+                    no = tot_o * leg["odds"]
+                    if no > hi * 1.15:
+                        continue
+                    nc = j_conf * leg["conf"]
+                    np_ = j_prob * leg["prob"]
+                    nlegs = legs + (leg,)
+                    nused = used | {leg["match_idx"]}
+                    state = (no, nc, np_, nlegs, nused)
+                    new_beam.append(state)
+
+                    if lo <= no <= hi:
+                        if best_in_band is None or nc > best_in_band[1]:
+                            best_in_band = state
+                    if best_closest is None or abs(no - target) < abs(best_closest[0] - target):
+                        if len(nlegs) >= 1:
+                            best_closest = state
+
+            # Keep top 50 states balanced between highest confidence and proximity to target
+            new_beam.sort(key=lambda s: (-(s[1]), abs(s[0] - target)))
+            beam = new_beam[:50]
+
+        chosen = best_in_band or best_closest
+        if chosen and chosen[3]:
+            tot_o, j_conf, j_prob, legs, _ = chosen
+            tickets.append({
+                "target": int(target),
+                "total_odds": round(tot_o, 2),
+                "joint_prob": float(j_prob),
+                "joint_conf": float(j_conf),
+                "legs": list(legs),
+            })
+
+    return tickets
+>>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
 
 
 def settle_market(label: str, hg: int, ag: int) -> str:

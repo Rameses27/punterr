@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 streamlit>=1.50
+=======
+streamlit>=1.40
+>>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
 pandas>=2.0
 numpy>=1.26
 scipy>=1.11
