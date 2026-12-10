@@ -18,8 +18,5 @@ services:
         sync: false
       - key: APP_PASSWORD
         sync: false
-<<<<<<< HEAD
       - key: EXTRA_ESPN_LEAGUES
         sync: false
-=======
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7

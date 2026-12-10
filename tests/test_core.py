@@ -90,7 +90,6 @@ def test_db_roundtrip_and_settlement(tmp_path, monkeypatch):
     assert "429" in err
 
 
-<<<<<<< HEAD
 def _preds(n=24, factor=0.95, odds=None):
     df = demo_data(seed=42)
     m = M.fit(df, pd.Timestamp.now(tz="UTC"))
@@ -138,29 +137,3 @@ def test_ticket_lock_ban_and_real_prices():
     assert (drop["match_idx"], drop["label"]) not in keys
     # "bookmaker only" never invents prices
     assert M.build_odds_tickets(_preds(), targets=(5.0,), price_mode="real")[0]["ok"] is False
-=======
-def test_build_odds_tickets():
-    df = demo_data(seed=42)
-    now = pd.Timestamp.now(tz="UTC")
-    m = M.fit(df, now)
-    fx = df[df.status != "FINISHED"].head(12)
-    preds = []
-    for r in fx.itertuples():
-        if not (m.knows(r.home) and m.knows(r.away)):
-            continue
-        lh, la = m.lambdas(r.home, r.away)
-        P = M.score_matrix(lh, la)
-        preds.append(dict(
-            comp=r.comp, home=r.home, away=r.away, time="15:00",
-            markets=M.markets_for(P), factor=0.95, odds={},
-        ))
-    tickets = M.build_odds_tickets(preds, targets=(2.0, 5.0, 10.0))
-    assert len(tickets) == 3
-    for tk in tickets:
-        match_ids = [leg["match_idx"] for leg in tk["legs"]]
-        assert len(match_ids) == len(set(match_ids))
-        prod = 1.0
-        for leg in tk["legs"]:
-            prod *= leg["odds"]
-        assert pytest.approx(tk["total_odds"], abs=0.05) == prod
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7

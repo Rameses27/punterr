@@ -1,13 +1,7 @@
 __pycache__/
 .env
-<<<<<<< HEAD
-*.pyc
-data/
-.pytest_cache/
-*.db
-=======
 .venv/
+.pytest_cache/
 *.pyc
 *.db
 data/
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7

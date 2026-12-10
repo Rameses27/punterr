@@ -1,17 +1,9 @@
 [theme]
-<<<<<<< HEAD
 base = "dark"
 primaryColor = "#17935C"
 backgroundColor = "#0A110E"
 secondaryBackgroundColor = "#111B16"
 textColor = "#E9F1EC"
-=======
-base = "light"
-primaryColor = "#1B7F4B"
-backgroundColor = "#F4F7F5"
-secondaryBackgroundColor = "#E2EBE6"
-textColor = "#14211B"
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
 
 [server]
 headless = true

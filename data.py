@@ -4,13 +4,9 @@ import time
 import pandas as pd
 import requests
 
-<<<<<<< HEAD
 from concurrent.futures import ThreadPoolExecutor
 
 from config import ALL, ESPN_LEAGUES, FOOTBALL_DATA_COMPS, OTHERS, WORLD
-=======
-from config import ALL, ESPN_LEAGUES, FOOTBALL_DATA_COMPS, OTHERS
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
 import db
 from normalize import canonical_team
 
@@ -162,12 +158,8 @@ def _fetch_espn_comp(comp: str, days_back: int = 120, days_ahead: int = 7) -> pd
         date_range = f"{cur.strftime('%Y%m%d')}-{chunk_end.strftime('%Y%m%d')}"
         r = requests.get(
             f"{_ESPN_BASE}/{slug}/scoreboard",
-<<<<<<< HEAD
             params={"dates": date_range, "limit": 300},
             headers={"User-Agent": "Mozilla/5.0 (football-predictor personal app)"},
-=======
-            params={"dates": date_range, "limit": 200},
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
             timeout=25,
         )
         r.raise_for_status()
@@ -249,8 +241,6 @@ def _fetch_highlightly_comp(comp: str, key: str) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=COLS) if rows else pd.DataFrame(columns=COLS)
 
 
-<<<<<<< HEAD
-
 # ----------------------------------------------------------------- Worldwide leagues (ESPN only, parallel)
 def _sync_world_comp(comp: str, days_back: int) -> tuple[str, pd.DataFrame, str | None]:
     try:
@@ -290,8 +280,7 @@ def sync_world(force: bool = False, workers: int = 6) -> tuple[list[str], int]:
         notes.append("ESPN is blocking requests from this server; worldwide sync paused for 15 minutes")
     return notes, total
 
-=======
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
+
 # ----------------------------------------------------------------- Unified Fallback Router
 def load_matches(
     fd_key: str = "",
@@ -319,11 +308,8 @@ def load_matches(
     first_fd = True
 
     for comp, name in ALL.items():
-<<<<<<< HEAD
         if comp in WORLD:      # handled in parallel by sync_world() below
             continue
-=======
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
         fetched = pd.DataFrame(columns=COLS)
         used_source = None
 
@@ -388,14 +374,11 @@ def load_matches(
             db.upsert_matches(fetched, used_source)
             sources_used.add(used_source)
 
-<<<<<<< HEAD
     world_notes, world_rows = sync_world(force=force_refresh)
     warnings.extend(world_notes)
     if world_rows:
         sources_used.add("ESPN (worldwide)")
 
-=======
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
     final_df = db.load_stored_matches()
     if final_df.empty:
         raise RuntimeError(

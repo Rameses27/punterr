@@ -317,7 +317,6 @@ def load_prediction_history(limit: int = 200) -> pd.DataFrame:
         )
         rows = cur.fetchall()
     return pd.DataFrame(rows, columns=cols)
-<<<<<<< HEAD
 
 
 def coverage_by_comp() -> dict[str, dict]:
@@ -337,5 +336,3 @@ def coverage_by_comp() -> dict[str, dict]:
         r[0]: {"finished": int(r[1] or 0), "last_finished": r[2], "upcoming": int(r[3] or 0)}
         for r in rows
     }
-=======
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7

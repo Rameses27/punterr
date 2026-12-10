@@ -30,7 +30,6 @@ OTHERS = {
     "ELC": "Championship",
 }
 
-<<<<<<< HEAD
 
 # ---------------------------------------------------------------- worldwide (ESPN only, no key)
 # code -> (display name, ESPN slug). Slugs that ESPN does not serve are skipped
@@ -79,9 +78,6 @@ for _item in filter(None, os.environ.get("EXTRA_ESPN_LEAGUES", "").split(",")):
 WORLD_NAMES = {c: v[0] for c, v in WORLD.items()}
 
 ALL = {**EUROPE, **TOP5, **OTHERS, **WORLD_NAMES}
-=======
-ALL = {**EUROPE, **TOP5, **OTHERS}
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
 
 # Competitions supported by football-data.org free tier
 FOOTBALL_DATA_COMPS = {"CL", "PL", "PD", "SA", "BL1", "FL1", "DED", "PPL", "ELC"}
@@ -101,11 +97,8 @@ ESPN_LEAGUES = {
     "ELC": "eng.2",
 }
 
-<<<<<<< HEAD
 ESPN_LEAGUES.update({c: v[1] for c, v in WORLD.items()})
 
-=======
->>>>>>> c6b612b8a0efbd44fb323c199ab0154477b348c7
 # The Odds API sport keys (optional, for bookmaker odds and value picks)
 ODDS_SPORTS = {
     "PL": "soccer_epl",
