@@ -1,0 +1,54 @@
+{
+  "events": [
+    {
+      "id": "401915511", "date": "2026-12-10T17:45Z", "name": "TSG Hoffenheim at Anderlecht",
+      "links": [{"rel": ["summary", "desktop", "event"], "href": "https://www.espn.com/soccer/match/_/gameId/401915511"}],
+      "competitions": [{
+        "status": {"displayClock": "0'", "type": {"name": "STATUS_SCHEDULED", "state": "pre"}},
+        "venue": {"fullName": "Lotto Park", "address": {"city": "Brussels", "country": "Belgium"}},
+        "competitors": [
+          {"id": "441", "homeAway": "home", "score": "0", "team": {"id": "441", "displayName": "Anderlecht", "shortDisplayName": "Anderlecht"}},
+          {"id": "7911", "homeAway": "away", "score": "0", "team": {"id": "7911", "displayName": "TSG Hoffenheim", "shortDisplayName": "Hoffenheim"}}
+        ],
+        "details": [],
+        "odds": [{
+          "overUnder": 3.5,
+          "drawOdds": {"moneyLine": 280},
+          "total": {"over": {"open": {"line": "o3.5", "odds": "+130"}, "close": {"line": "o3.5", "odds": "+130"}},
+                    "under": {"open": {"line": "u3.5", "odds": "-175"}, "close": {"line": "u3.5", "odds": "-160"}}},
+          "pointSpread": {"home": {"close": {"line": "+0.5", "odds": "-190"}}, "away": {"close": {"line": "-0.5", "odds": "+135"}}},
+          "moneyline": {"home": {"open": {"odds": "+140"}, "close": {"odds": "+160"}},
+                        "away": {"open": {"odds": "+170"}, "close": {"odds": "+150"}},
+                        "draw": {"open": {"odds": "+255"}, "close": {"odds": "+280"}}}
+        }]
+      }]
+    },
+    {
+      "id": "900001", "date": "2026-12-09T19:00Z", "name": "Live example",
+      "competitions": [{
+        "status": {"displayClock": "63'", "type": {"name": "STATUS_IN_PROGRESS", "state": "in"}},
+        "competitors": [
+          {"id": "1", "homeAway": "home", "score": "2", "team": {"id": "1", "displayName": "Home FC", "shortDisplayName": "Home FC"}},
+          {"id": "2", "homeAway": "away", "score": "1", "team": {"id": "2", "displayName": "Away FC", "shortDisplayName": "Away FC"}}
+        ],
+        "details": [
+          {"type": {"text": "Goal"}, "scoringPlay": true, "clock": {"displayValue": "12'"}, "team": {"id": "1"}, "athletesInvolved": [{"shortName": "A. Striker"}]},
+          {"type": {"text": "Yellow Card"}, "yellowCard": true, "clock": {"displayValue": "30'"}, "team": {"id": "2"}, "athletesInvolved": [{"shortName": "B. Back"}]},
+          {"type": {"text": "Goal"}, "scoringPlay": true, "penaltyKick": true, "clock": {"displayValue": "55'"}, "team": {"id": "2"}, "athletesInvolved": [{"shortName": "C. Mid"}]},
+          {"type": {"text": "Substitution"}, "clock": {"displayValue": "60'"}, "team": {"id": "1"}}
+        ]
+      }]
+    },
+    {"id": "900002", "date": "2026-12-09T15:00Z", "competitions": [{
+        "status": {"type": {"name": "STATUS_HALFTIME", "state": "in"}},
+        "competitors": [
+          {"homeAway": "home", "score": "0", "team": {"id": "3", "displayName": "X"}},
+          {"homeAway": "away", "score": "0", "team": {"id": "4", "displayName": "Y"}}]}]},
+    {"id": "900003", "date": "2026-12-08T15:00Z", "competitions": [{
+        "status": {"type": {"name": "STATUS_FULL_TIME", "state": "post"}},
+        "competitors": [
+          {"homeAway": "home", "score": "3", "team": {"id": "5", "displayName": "P"}},
+          {"homeAway": "away", "score": "0", "team": {"id": "6", "displayName": "Q"}}]}]},
+    {"id": "broken", "competitions": []}
+  ]
+}
