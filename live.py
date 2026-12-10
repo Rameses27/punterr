@@ -55,7 +55,7 @@ def _block(blk: dict) -> dict:
 def extract_prices(competition: dict) -> dict[str, float]:
     """Map ESPN's (DraftKings) odds block onto this app's market labels."""
     odds_list = competition.get("odds") or []
-    if not odds_list:
+    if not odds_list or not isinstance(odds_list[0], dict):
         return {}
     odds = odds_list[0]
     out: dict[str, float] = {}
@@ -104,7 +104,9 @@ def _state(status: dict) -> tuple[str, str]:
 def _events(details: list, home_id: str) -> list[dict]:
     out = []
     for d in details or []:
-        type_text = str((d.get("type") or {}).get("text", "")).lower()
+        if not isinstance(d, dict):
+            continue
+        type_text = str(((d.get("type") or {}) if isinstance(d.get("type"), dict) else {}).get("text", "")).lower()
         if d.get("scoringPlay") or "goal" in type_text:
             kind = "goal"
         elif d.get("redCard") or "red card" in type_text:
@@ -113,12 +115,15 @@ def _events(details: list, home_id: str) -> list[dict]:
             kind = "yellow"
         else:
             continue
-        who = (d.get("athletesInvolved") or [{}])[0]
+        who_list = d.get("athletesInvolved") or []
+        who = who_list[0] if who_list and isinstance(who_list[0], dict) else {}
+        team_obj = d.get("team") if isinstance(d.get("team"), dict) else {}
+        clock_obj = d.get("clock") if isinstance(d.get("clock"), dict) else {}
         out.append({
             "kind": kind,
-            "minute": str((d.get("clock") or {}).get("displayValue") or ""),
+            "minute": str(clock_obj.get("displayValue") or ""),
             "player": who.get("shortName") or who.get("displayName") or "",
-            "side": "home" if str((d.get("team") or {}).get("id")) == str(home_id) else "away",
+            "side": "home" if str(team_obj.get("id")) == str(home_id) else "away",
             "note": "own goal" if d.get("ownGoal") else ("penalty" if d.get("penaltyKick") else ""),
         })
     return out
@@ -133,24 +138,36 @@ def _score(v) -> int | None:
 
 def parse_scoreboard(js: dict, comp: str) -> list[dict]:
     rows = []
-    for ev in js.get("events", []):
+    if not isinstance(js, dict):
+        return rows
+    evs = js.get("events")
+    if not isinstance(evs, list):
+        return rows
+    for ev in evs:
+        if not isinstance(ev, dict):
+            continue
         comps = ev.get("competitions") or []
-        if not comps:
+        if not comps or not isinstance(comps[0], dict):
             continue
         c = comps[0]
-        cps = c.get("competitors") or []
+        cps = [x for x in (c.get("competitors") or []) if isinstance(x, dict)]
         hc = next((x for x in cps if x.get("homeAway") == "home"), None)
         ac = next((x for x in cps if x.get("homeAway") == "away"), None)
         if not hc or not ac:
             continue
-        ht, at = hc.get("team") or {}, ac.get("team") or {}
+        ht = hc.get("team") if isinstance(hc.get("team"), dict) else {}
+        at = ac.get("team") if isinstance(ac.get("team"), dict) else {}
         h = ht.get("shortDisplayName") or ht.get("displayName") or ht.get("name")
         a = at.get("shortDisplayName") or at.get("displayName") or at.get("name")
         if not h or not a:
             continue
-        status, minute = _state(c.get("status") or ev.get("status"))
-        venue = c.get("venue") or {}
-        addr = venue.get("address") or {}
+        status_obj = c.get("status") if isinstance(c.get("status"), dict) else (
+            ev.get("status") if isinstance(ev.get("status"), dict) else {}
+        )
+        status, minute = _state(status_obj)
+        venue = c.get("venue") if isinstance(c.get("venue"), dict) else {}
+        addr = venue.get("address") if isinstance(venue.get("address"), dict) else {}
+        links = [l for l in (ev.get("links") or []) if isinstance(l, dict)]
         rows.append({
             "id": f"espn-{ev.get('id')}",
             "comp": comp,
@@ -166,7 +183,7 @@ def parse_scoreboard(js: dict, comp: str) -> list[dict]:
             "venue_country": addr.get("country") or "",
             "events": _events(c.get("details"), ht.get("id")),
             "prices": extract_prices(c),
-            "link": next((l.get("href") for l in ev.get("links", []) if "summary" in (l.get("rel") or [])), ""),
+            "link": next((l.get("href") for l in links if "summary" in (l.get("rel") or [])), ""),
         })
     return rows
 
@@ -175,7 +192,13 @@ def parse_scoreboard(js: dict, comp: str) -> list[dict]:
 def _get_scoreboard(slug: str, params: dict) -> list[dict]:
     r = requests.get(f"{_BASE}/{slug}/scoreboard", headers=_HEADERS, timeout=20, params=params)
     r.raise_for_status()
-    return r.json().get("events", [])
+    data = r.json()
+    if not isinstance(data, dict):
+        return []
+    evs = data.get("events")
+    if not isinstance(evs, list):
+        return []
+    return [ev for ev in evs if isinstance(ev, dict)]
 
 
 def _fetch_one(comp: str, d0: str, d1: str) -> tuple[str, list[dict], str | None]:
@@ -189,7 +212,6 @@ def _fetch_one(comp: str, d0: str, d1: str) -> tuple[str, list[dict], str | None
             code = e.response.status_code if e.response is not None else 0
             if code != 400:
                 raise
-            # Some slugs reject range strings with HTTP 400; try individual dates then unfiltered
             events = []
             for day_str in pd.date_range(
                 pd.to_datetime(d0).strftime("%Y-%m-%d"),
