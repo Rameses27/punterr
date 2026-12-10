@@ -62,6 +62,9 @@ def run_check(df, days):
 fd_key = os.environ.get("FOOTBALL_DATA_KEY", "").strip()
 high_key = os.environ.get("HIGHLIGHTLY_KEY", "").strip()
 okey = os.environ.get("ODDS_API_KEY", "").strip()
+apifb_key = os.environ.get("API_FOOTBALL_KEY", "").strip()
+fotmob_enabled = os.environ.get("ENABLE_FOTMOB", "1").strip() != "0"
+sofascore_enabled = os.environ.get("ENABLE_SOFASCORE", "1").strip() != "0"
 
 # ------------------------------------------------------------------ sidebar
 with st.sidebar:
@@ -152,12 +155,11 @@ for r in fx.itertuples():
         lh, la = model.lambdas(r.home, r.away, comp=r.comp)
     except TypeError:
         lh, la = model.lambdas(r.home, r.away)
-    rho = getattr(model, "rho", -0.08)
+    rho = getattr(model, "rho", getattr(M, "DEFAULT_RHO", -0.08))
     try:
         P = M.score_matrix(lh, la, rho=rho)
     except TypeError:
         P = M.score_matrix(lh, la)
-    P = M.score_matrix(lh, la, rho=rho)
     markets = M.markets_for(P)
     factor, n = M.data_factor(model, r.home, r.away)
     agree_mult, agree_label = M.model_agreement(model, r.home, r.away, markets)
@@ -258,9 +260,9 @@ def live_panel(compact: bool = False):
     c3.metric("Finished", sum(r["status"] == "FINISHED" for r in rows))
     c4.metric("Updated", f"{now:%H:%M:%S}", help=f"Refreshes every {refresh_s}s while this tab is open")
     if using_fallback:
-        st.caption("Showing stored fixture schedule (ESPN returned no live rows for this date).")
-    for n_ in notes[:3]:
-        st.caption(f"ESPN: {n_}")
+        st.caption("Showing stored fixture schedule (live providers returned no rows for this date).")
+    for n_ in notes[:4]:
+        st.caption(f"Live feed: {n_}")
     only_pins = st.toggle("Only followed matches", value=False) if pins else False
     for title, status in (("Live now", "IN_PLAY"), ("Finished today", "FINISHED"), ("Coming up", "TIMED")):
         part = [r for r in rows if r["status"] == status and (not only_pins or f'{r["home"]} v {r["away"]}' in pins)]
@@ -273,7 +275,7 @@ def live_panel(compact: bool = False):
                     for t, lbl in picks_map.get((m["comp"], m["home"], m["away"]), [])]
             cols[i % 2].markdown(ui.live_card(m, mine[:4]), unsafe_allow_html=True)
     if not rows:
-        ui.note("ESPN returned nothing for this date. It may be blocking this connection; see the System tab.")
+        ui.note("Live providers returned nothing for this date. Check the System tab for provider status.")
 
 
 def live_strip_panel():
@@ -523,6 +525,32 @@ with status_tab:
     s2.metric("Stored matches", len(df))
     age = db.last_sync_age_hours()
     s3.metric("Last sync", f"{age:.1f}h ago" if age is not None else "Not synced yet")
+
+    st.markdown("### Live score providers")
+    live_sources = {r["id"].split("-", 1)[0] for r in board_rows if isinstance(r.get("id"), str)}
+    st.dataframe(pd.DataFrame([
+        {
+            "Provider": "ESPN",
+            "Configured": "Enabled (no key)",
+            "Status": "Returned matches" if "espn" in live_sources else "No rows / blocked on current query",
+        },
+        {
+            "Provider": "API-Football",
+            "Configured": "Key set" if apifb_key else "Missing API_FOOTBALL_KEY",
+            "Status": "Returned matches" if "apifb" in live_sources else ("Standby / 0 rows" if apifb_key else "Disabled"),
+        },
+        {
+            "Provider": "FotMob",
+            "Configured": "Enabled" if fotmob_enabled else "Disabled (ENABLE_FOTMOB=0)",
+            "Status": "Returned matches" if "fotmob" in live_sources else ("Standby / blocked" if fotmob_enabled else "Disabled"),
+        },
+        {
+            "Provider": "Sofascore",
+            "Configured": "Enabled" if sofascore_enabled else "Disabled (ENABLE_SOFASCORE=0)",
+            "Status": "Returned matches" if "sofa" in live_sources else ("Standby / blocked" if sofascore_enabled else "Disabled"),
+        },
+    ]), hide_index=True, width="stretch")
+
     st.markdown("### Competition coverage")
     cov = db.coverage_by_comp()
     group_of = {c: g for g, d in SCOPES.items() for c in d}
@@ -537,13 +565,20 @@ with status_tab:
     st.markdown("### Keys")
     st.write({
         "DATABASE_URL (Neon)": bool(os.environ.get("DATABASE_URL", "").strip()),
-        "FOOTBALL_DATA_KEY": bool(fd_key), "HIGHLIGHTLY_KEY": bool(high_key),
-        "ESPN (no key needed)": "enabled", "ODDS_API_KEY": bool(okey),
+        "FOOTBALL_DATA_KEY": bool(fd_key),
+        "HIGHLIGHTLY_KEY": bool(high_key),
+        "API_FOOTBALL_KEY": bool(apifb_key),
+        "ESPN (no key needed)": "enabled",
+        "FotMob (public feed)": "enabled" if fotmob_enabled else "disabled",
+        "Sofascore (public feed)": "enabled" if sofascore_enabled else "disabled",
+        "ODDS_API_KEY": bool(okey),
         "APP_PASSWORD": bool(os.environ.get("APP_PASSWORD", "").strip()),
     })
     states = db.list_provider_states()
     if states:
         st.markdown("### Provider circuit breakers")
         st.dataframe(pd.DataFrame(states), hide_index=True, width="stretch")
-    for n_ in board_notes:
-        st.caption(f"Live feed: {n_}")
+    if board_notes:
+        st.markdown("### Live feed notes")
+        for n_ in board_notes:
+            st.caption(f"Live feed: {n_}")
