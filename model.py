@@ -17,6 +17,10 @@ _K = np.arange(N)
 _I, _J = np.indices((N, N))
 
 
+def _clamp_prob(p: float) -> float:
+    return float(np.clip(p, 0.001, 0.999))
+
+
 # ----------------------------------------------------------------- ratings
 @dataclass
 class Model:
@@ -44,9 +48,11 @@ class Model:
             ci = self.comps[comp]
             c_mu = float(self.comp_mu[ci])
             c_h = float(self.comp_h[ci])
+        lh = float(np.exp(np.clip(self.mu + c_mu + self.h + c_h + self.att[i] - self.dfn[j], -2.6, 1.9)))
+        la = float(np.exp(np.clip(self.mu + c_mu + self.att[j] - self.dfn[i], -2.6, 1.9)))
         return (
-            float(np.exp(self.mu + c_mu + self.h + c_h + self.att[i] - self.dfn[j])),
-            float(np.exp(self.mu + c_mu + self.att[j] - self.dfn[i])),
+            float(np.clip(lh, 0.08, 6.5)),
+            float(np.clip(la, 0.08, 6.5)),
         )
 
     def rating(self, t):
@@ -59,10 +65,11 @@ class Model:
         ra = self.elo.get(away, 1500.0)
         exp_h = 1.0 / (1.0 + 10.0 ** ((ra - rh) / 400.0))
         diff = abs(rh - ra)
-        p_draw = max(0.14, 0.28 * np.exp(-((diff / 260.0) ** 2)))
+        p_draw = max(0.14, min(0.32, 0.28 * np.exp(-((diff / 260.0) ** 2))))
         p_home = (1.0 - p_draw) * exp_h
         p_away = (1.0 - p_draw) * (1.0 - exp_h)
-        return float(p_home), float(p_draw), float(p_away)
+        tot = p_home + p_draw + p_away
+        return float(p_home / tot), float(p_draw / tot), float(p_away / tot)
 
 
 def _compute_elo(d: pd.DataFrame, k_base: float = 22.0, home_adv: float = 55.0) -> dict[str, float]:
@@ -111,15 +118,18 @@ def _fit_rho(lh: np.ndarray, la: np.ndarray, yh: np.ndarray, ya: np.ndarray, w: 
             + (w[m10] * np.log(t10)).sum()
             + (w[m11] * np.log(t11)).sum()
         )
-        return -ll + 2.0 * (rho ** 2)
+        return -ll + 2.5 * (rho ** 2)
 
-    res = minimize(nll_rho, np.array([DEFAULT_RHO]), bounds=[(-0.25, 0.25)], method="L-BFGS-B")
-    return float(res.x[0])
+    res = minimize(nll_rho, np.array([DEFAULT_RHO]), bounds=[(-0.22, 0.22)], method="L-BFGS-B")
+    return float(np.clip(res.x[0], -0.22, 0.22))
 
 
 def fit(df, now, half_life=180.0, lam=1.1, comp_lam=6.0):
     """Time-weighted Poisson regression with per-competition baselines and fitted Dixon-Coles rho."""
     d = df[(df.status == "FINISHED")].dropna(subset=["hg", "ag"]).copy()
+    if d.empty:
+        return Model({}, 0.1, 0.25, np.zeros(0), np.zeros(0), {}, {}, {}, {}, np.zeros(0), np.zeros(0), DEFAULT_RHO)
+
     teams = {t: i for i, t in enumerate(sorted(set(d.home) | set(d.away)))}
     comps = {c: i for i, c in enumerate(sorted(set(d.comp)))} if "comp" in d.columns else {}
     n = len(teams)
@@ -141,8 +151,8 @@ def fit(df, now, half_life=180.0, lam=1.1, comp_lam=6.0):
 
         c_mu_vec = cmu[ci] if nc else 0.0
         c_h_vec = ch[ci] if nc else 0.0
-        eh = mu + c_mu_vec + h + c_h_vec + a[hi] - dd[ai]
-        ea = mu + c_mu_vec + a[ai] - dd[hi]
+        eh = np.clip(mu + c_mu_vec + h + c_h_vec + a[hi] - dd[ai], -5.0, 3.0)
+        ea = np.clip(mu + c_mu_vec + a[ai] - dd[hi], -5.0, 3.0)
         lh, la = np.exp(eh), np.exp(ea)
 
         reg = lam * (a @ a + dd @ dd) + (comp_lam * (cmu @ cmu + ch @ ch) if nc else 0.0)
@@ -170,8 +180,8 @@ def fit(df, now, half_life=180.0, lam=1.1, comp_lam=6.0):
 
     c_mu_vec = cmu_hat[ci] if nc else 0.0
     c_h_vec = ch_hat[ci] if nc else 0.0
-    lh_fit = np.exp(p[0] + c_mu_vec + p[1] + c_h_vec + a_hat[hi] - dd_hat[ai])
-    la_fit = np.exp(p[0] + c_mu_vec + a_hat[ai] - dd_hat[hi])
+    lh_fit = np.exp(np.clip(p[0] + c_mu_vec + p[1] + c_h_vec + a_hat[hi] - dd_hat[ai], -5.0, 3.0))
+    la_fit = np.exp(np.clip(p[0] + c_mu_vec + a_hat[ai] - dd_hat[hi], -5.0, 3.0))
     rho_hat = _fit_rho(lh_fit, la_fit, yh, ya, w)
 
     recent = d[d.date >= now - pd.Timedelta(days=365)]
@@ -186,12 +196,18 @@ def fit(df, now, half_life=180.0, lam=1.1, comp_lam=6.0):
 
 # ----------------------------------------------------------------- markets
 def score_matrix(lh, la, rho=DEFAULT_RHO):
+    lh = float(np.clip(lh, 0.08, 6.5))
+    la = float(np.clip(la, 0.08, 6.5))
+    rho = float(np.clip(rho, -0.22, 0.22))
     P = np.outer(poisson.pmf(_K, lh), poisson.pmf(_K, la))     # rows: home goals
     P[0, 0] *= max(0.05, 1 - lh * la * rho)
     P[0, 1] *= max(0.05, 1 + lh * rho)
     P[1, 0] *= max(0.05, 1 + la * rho)
     P[1, 1] *= max(0.05, 1 - rho)
-    return P / P.sum()
+    total = float(P.sum())
+    if total <= 0 or not np.isfinite(total):
+        return np.full((N, N), 1.0 / (N * N))
+    return P / total
 
 
 def blend_market_odds(
@@ -200,6 +216,7 @@ def blend_market_odds(
     weight: float = 0.20,
 ) -> list[tuple[str, str, float]]:
     """Shrink model 1X2 and Over/Under 2.5 probabilities slightly toward de-vigged bookmaker prices."""
+    weight = float(np.clip(weight, 0.0, 0.60))
     if not odds or weight <= 0:
         return markets
     pm = {l: pr for _, l, pr in markets}
@@ -208,24 +225,29 @@ def blend_market_odds(
     if h_o and d_o and a_o and min(h_o, d_o, a_o) > 1.01:
         inv = np.array([1.0 / h_o, 1.0 / d_o, 1.0 / a_o])
         imp = inv / inv.sum()
+        blended = []
         for idx, lbl in enumerate(("Home win", "Draw", "Away win")):
             if lbl in pm:
-                pm[lbl] = float((1.0 - weight) * pm[lbl] + weight * imp[idx])
-        if "Home win" in pm and "Draw" in pm and "Home or Draw" in pm:
-            pm["Home or Draw"] = pm["Home win"] + pm["Draw"]
-        if "Home win" in pm and "Away win" in pm and "Home or Away" in pm:
-            pm["Home or Away"] = pm["Home win"] + pm["Away win"]
-        if "Draw" in pm and "Away win" in pm and "Draw or Away" in pm:
-            pm["Draw or Away"] = pm["Draw"] + pm["Away win"]
+                blended.append(_clamp_prob((1.0 - weight) * pm[lbl] + weight * imp[idx]))
+        if len(blended) == 3:
+            b_sum = sum(blended)
+            bh, bd, ba = (x / b_sum for x in blended)
+            pm["Home win"], pm["Draw"], pm["Away win"] = bh, bd, ba
+            if "Home or Draw" in pm:
+                pm["Home or Draw"] = _clamp_prob(bh + bd)
+            if "Home or Away" in pm:
+                pm["Home or Away"] = _clamp_prob(bh + ba)
+            if "Draw or Away" in pm:
+                pm["Draw or Away"] = _clamp_prob(bd + ba)
 
     o25, u25 = odds.get("Over 2.5 goals"), odds.get("Under 2.5 goals")
     if o25 and u25 and min(o25, u25) > 1.01:
         inv = np.array([1.0 / o25, 1.0 / u25])
         imp = inv / inv.sum()
         if "Over 2.5 goals" in pm:
-            pm["Over 2.5 goals"] = float((1.0 - weight) * pm["Over 2.5 goals"] + weight * imp[0])
+            pm["Over 2.5 goals"] = _clamp_prob((1.0 - weight) * pm["Over 2.5 goals"] + weight * imp[0])
         if "Under 2.5 goals" in pm:
-            pm["Under 2.5 goals"] = float((1.0 - weight) * pm["Under 2.5 goals"] + weight * imp[1])
+            pm["Under 2.5 goals"] = _clamp_prob((1.0 - weight) * pm["Under 2.5 goals"] + weight * imp[1])
 
     return [(g, l, pm.get(l, pr)) for g, l, pr in markets]
 
@@ -340,7 +362,7 @@ def pretty(label, home, away):
 def data_factor(model, home, away):
     """Lower confidence when we have few recent matches for a team."""
     n = min(model.counts.get(home, 0), model.counts.get(away, 0))
-    return min(1.0, n / 15) ** 0.5, n
+    return min(1.0, max(0.35, n / 15)) ** 0.5, n
 
 
 def short_rest(model, team, kickoff, days=3):
