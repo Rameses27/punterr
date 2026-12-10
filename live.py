@@ -172,15 +172,47 @@ def parse_scoreboard(js: dict, comp: str) -> list[dict]:
 
 
 # ----------------------------------------------------------------- fetching
+def _get_scoreboard(slug: str, params: dict) -> list[dict]:
+    r = requests.get(f"{_BASE}/{slug}/scoreboard", headers=_HEADERS, timeout=20, params=params)
+    r.raise_for_status()
+    return r.json().get("events", [])
+
+
 def _fetch_one(comp: str, d0: str, d1: str) -> tuple[str, list[dict], str | None]:
     slug = ESPN_LEAGUES.get(comp)
     if not slug:
         return comp, [], None
     try:
-        r = requests.get(f"{_BASE}/{slug}/scoreboard", headers=_HEADERS, timeout=20,
-                         params={"dates": f"{d0}-{d1}", "limit": 300})
-        r.raise_for_status()
-        return comp, parse_scoreboard(r.json(), comp), None
+        try:
+            events = _get_scoreboard(slug, {"dates": f"{d0}-{d1}", "limit": 300})
+        except requests.HTTPError as e:
+            code = e.response.status_code if e.response is not None else 0
+            if code != 400:
+                raise
+            # Some slugs reject range strings with HTTP 400; try individual dates then unfiltered
+            events = []
+            for day_str in pd.date_range(
+                pd.to_datetime(d0).strftime("%Y-%m-%d"),
+                pd.to_datetime(d1).strftime("%Y-%m-%d"),
+            ).strftime("%Y%m%d"):
+                try:
+                    events.extend(_get_scoreboard(slug, {"dates": day_str, "limit": 300}))
+                except requests.HTTPError:
+                    continue
+            if not events:
+                events = _get_scoreboard(slug, {"limit": 300})
+
+        seen_ids = set()
+        deduped = []
+        for ev in events:
+            eid = ev.get("id")
+            if eid and eid in seen_ids:
+                continue
+            if eid:
+                seen_ids.add(eid)
+            deduped.append(ev)
+
+        return comp, parse_scoreboard({"events": deduped}, comp), None
     except requests.HTTPError as e:
         code = e.response.status_code if e.response is not None else 0
         return comp, [], f"{ALL.get(comp, comp)}: HTTP {code}"
