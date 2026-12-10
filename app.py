@@ -452,7 +452,7 @@ with track_tab:
         st.dataframe(hist[["match_date", "comp", "home", "away", "pick_label", "prob", "conf", "tier", "outcome"]],
                      hide_index=True, width="stretch", column_config={
                          "prob": st.column_config.NumberColumn("Prob", format="%.2f"),
-                         "conf": st.columnconfig.NumberColumn("Conf", format="%.2f")})
+                         "conf": st.column_config.NumberColumn("Conf", format="%.2f")})
     st.divider()
     st.markdown("### Historical check")
     st.caption("Refits the model on older data, predicts the most recent matches, and compares the probabilities "
