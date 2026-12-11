@@ -1,5 +1,6 @@
 """Persistent storage: Neon PostgreSQL in production, local SQLite fallback on PC."""
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -88,6 +89,63 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 settled_at TEXT,
                 PRIMARY KEY (match_uid, market)
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS daily_predictions (
+                match_uid TEXT PRIMARY KEY,
+                comp TEXT NOT NULL,
+                league_name TEXT NOT NULL,
+                local_date TEXT NOT NULL,
+                date_utc TEXT NOT NULL,
+                kickoff_local TEXT NOT NULL,
+                status TEXT NOT NULL,
+                home TEXT NOT NULL,
+                away TEXT NOT NULL,
+                home_full TEXT NOT NULL,
+                away_full TEXT NOT NULL,
+                lh REAL NOT NULL,
+                la REAL NOT NULL,
+                factor REAL NOT NULL,
+                n_recent INTEGER NOT NULL,
+                agree TEXT NOT NULL,
+                flags_json TEXT NOT NULL,
+                appeal REAL NOT NULL,
+                is_top INTEGER NOT NULL DEFAULT 0,
+                best_label TEXT,
+                best_pretty TEXT,
+                best_prob REAL,
+                best_conf REAL,
+                best_tier TEXT,
+                markets_json TEXT NOT NULL,
+                ah_json TEXT NOT NULL,
+                scores_json TEXT NOT NULL,
+                odds_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS backtest_runs (
+                days INTEGER PRIMARY KEY,
+                n_matches INTEGER NOT NULL,
+                acc_1x2 REAL NOT NULL,
+                acc_o25 REAL NOT NULL,
+                acc_btts REAL NOT NULL,
+                calib_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS match_intelligence (
+                match_uid TEXT PRIMARY KEY,
+                headline TEXT NOT NULL,
+                tactical_summary TEXT NOT NULL,
+                key_factors_json TEXT NOT NULL,
+                market_angle TEXT NOT NULL,
+                risk_level TEXT NOT NULL,
+                risk_note TEXT NOT NULL,
+                model_used TEXT NOT NULL,
+                created_at TEXT NOT NULL
             )
         """)
 
@@ -336,3 +394,89 @@ def coverage_by_comp() -> dict[str, dict]:
         r[0]: {"finished": int(r[1] or 0), "last_finished": r[2], "upcoming": int(r[3] or 0)}
         for r in rows
     }
+
+
+def upsert_daily_predictions(items: list[dict]) -> int:
+    """Persist precomputed match predictions for the Next.js frontend."""
+    if not items:
+        return 0
+    init_db()
+    now_iso = pd.Timestamp.now(tz="UTC").isoformat()
+    rows = []
+    for p in items:
+        rows.append((
+            p["match_uid"], p["comp"], p["league_name"], p["local_date"], p["date_utc"],
+            p["kickoff_local"], p["status"], p["home"], p["away"], p["home_full"], p["away_full"],
+            float(p["lh"]), float(p["la"]), float(p["factor"]), int(p["n_recent"]), p["agree"],
+            json.dumps(p["flags"]), float(p["appeal"]), int(bool(p.get("is_top"))),
+            p.get("best_label"), p.get("best_pretty"),
+            float(p["best_prob"]) if p.get("best_prob") is not None else None,
+            float(p["best_conf"]) if p.get("best_conf") is not None else None,
+            p.get("best_tier"),
+            json.dumps(p["markets"]), json.dumps(p["ah"]), json.dumps(p["scores"]),
+            json.dumps(p["odds"]), now_iso,
+        ))
+    with _conn() as (conn, ph):
+        cur = conn.cursor()
+        cur.executemany(
+            f"""
+            INSERT INTO daily_predictions (
+                match_uid, comp, league_name, local_date, date_utc, kickoff_local, status,
+                home, away, home_full, away_full, lh, la, factor, n_recent, agree,
+                flags_json, appeal, is_top, best_label, best_pretty, best_prob, best_conf, best_tier,
+                markets_json, ah_json, scores_json, odds_json, updated_at
+            ) VALUES ({','.join([ph] * 29)})
+            ON CONFLICT (match_uid) DO UPDATE SET
+                league_name = excluded.league_name,
+                local_date = excluded.local_date,
+                date_utc = excluded.date_utc,
+                kickoff_local = excluded.kickoff_local,
+                status = excluded.status,
+                lh = excluded.lh,
+                la = excluded.la,
+                factor = excluded.factor,
+                n_recent = excluded.n_recent,
+                agree = excluded.agree,
+                flags_json = excluded.flags_json,
+                appeal = excluded.appeal,
+                is_top = excluded.is_top,
+                best_label = excluded.best_label,
+                best_pretty = excluded.best_pretty,
+                best_prob = excluded.best_prob,
+                best_conf = excluded.best_conf,
+                best_tier = excluded.best_tier,
+                markets_json = excluded.markets_json,
+                ah_json = excluded.ah_json,
+                scores_json = excluded.scores_json,
+                odds_json = excluded.odds_json,
+                updated_at = excluded.updated_at
+            """,
+            rows,
+        )
+    return len(rows)
+
+
+def upsert_backtest_run(days: int, res: dict) -> None:
+    """Persist backtest summary & calibration curve for the Next.js Accuracy tab."""
+    if not res:
+        return
+    init_db()
+    now_iso = pd.Timestamp.now(tz="UTC").isoformat()
+    calib_records = res["calib"].to_dict(orient="records")
+    with _conn() as (conn, ph):
+        cur = conn.cursor()
+        cur.execute(
+            f"""
+            INSERT INTO backtest_runs (days, n_matches, acc_1x2, acc_o25, acc_btts, calib_json, updated_at)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})
+            ON CONFLICT (days) DO UPDATE SET
+                n_matches = excluded.n_matches,
+                acc_1x2 = excluded.acc_1x2,
+                acc_o25 = excluded.acc_o25,
+                acc_btts = excluded.acc_btts,
+                calib_json = excluded.calib_json,
+                updated_at = excluded.updated_at
+            """,
+            (int(days), int(res["n"]), float(res["acc_1x2"]), float(res["acc_o25"]),
+             float(res["acc_btts"]), json.dumps(calib_records), now_iso),
+        )

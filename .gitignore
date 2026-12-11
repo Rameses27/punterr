@@ -1,7 +1,12 @@
 __pycache__/
 .env
+.env.local
 .venv/
 .pytest_cache/
 *.pyc
 *.db
 data/
+node_modules/
+.next/
+.netlify/
+out/
