@@ -5,11 +5,11 @@ All providers normalize to the same row schema and merge by (comp, home, away),
 preferring whichever source has active live status, clock/minute, or scores.
 """
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import os
 
 import pandas as pd
 import requests
-import streamlit as st
 
 from config import ALL, ESPN_LEAGUES
 from normalize import canonical_team
@@ -616,9 +616,9 @@ def fetch_board(comps: tuple[str, ...], d0: str, d1: str, workers: int = 8) -> t
     return _merge_rows(rows, extra_rows), notes
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@lru_cache(maxsize=32)
 def load_board(comps: tuple[str, ...], d0: str, d1: str):
-    """Cached for 30 seconds so several panels (and reruns) share one request round."""
+    """Cached per-process so repeated calls in one sync run share one request round."""
     return fetch_board(comps, d0, d1)
 
 

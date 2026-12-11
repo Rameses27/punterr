@@ -1,13 +1,14 @@
 """Optional: best bookmaker prices from The Odds API (free tier ~500 credits/month)."""
+from functools import lru_cache
+
 import pandas as pd
 import requests
-import streamlit as st
 
 from config import ODDS_SPORTS
 from normalize import similarity
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
+@lru_cache(maxsize=16)
 def load_odds(key, comps):
     events, warns = [], []
     for c in comps:
