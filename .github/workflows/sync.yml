@@ -20,24 +20,25 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: "pip"
+          python-version: "3.11"
 
-      - name: Install Python dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Run data sync, model fit & Neon Postgres update
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
-          EXTRA_COMPETITIONS: ${{ vars.EXTRA_COMPETITIONS }}
-          EXTRA_ESPN_LEAGUES: ${{ vars.EXTRA_ESPN_LEAGUES }}
-        run: |
-          python sync.py --days-ahead "${{ github.event.inputs.days_ahead || '2' }}"
+          DATABASE_URL: "postgresql://neondb_owner:npg_qCMovYKnIZ37@ep-broad-recipe-bji1ozvs-pooler.c-3.eu-west-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+          FOOTBALL_DATA_KEY: "2b8a19e8f3074ef9bb82513965c0740f"
+          ODDS_API_KEY: "bf8822c2b5e6ae06e12f6f840b437e45"
+          HIGHLIGHTLY_KEY: "47268f3c-94de-4305-8fba-9d1ff7e1506e"
+        run: python sync.py --days-ahead "${{ github.event.inputs.days_ahead || '2' }}"
+```[cite: 2, 4, 5, 8]
+
+### Quick Reminder
+* Putting raw keys directly inside `sync.yml` works for testing, **but** anyone who can view the repository or commit history can see them—once your workflow runs cleanly, switch those lines back to `${{ secrets.YOUR_SECRET_NAME }}` and rotate your keys/database password[cite: 4, 8].
+* Click the **pencil icon** on `sync.yml`, paste the code above, click **Commit changes...**, and then test it from the **Actions** tab[cite: 1, 8].
