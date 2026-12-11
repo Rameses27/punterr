@@ -37,8 +37,3 @@ jobs:
           ODDS_API_KEY: "bf8822c2b5e6ae06e12f6f840b437e45"
           HIGHLIGHTLY_KEY: "47268f3c-94de-4305-8fba-9d1ff7e1506e"
         run: python sync.py --days-ahead "${{ github.event.inputs.days_ahead || '2' }}"
-```[cite: 2, 4, 5, 8]
-
-### Quick Reminder
-* Putting raw keys directly inside `sync.yml` works for testing, **but** anyone who can view the repository or commit history can see them—once your workflow runs cleanly, switch those lines back to `${{ secrets.YOUR_SECRET_NAME }}` and rotate your keys/database password[cite: 4, 8].
-* Click the **pencil icon** on `sync.yml`, paste the code above, click **Commit changes...**, and then test it from the **Actions** tab[cite: 1, 8].
